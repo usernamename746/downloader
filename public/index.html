@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Скачивание видео</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: system-ui, -apple-system, sans-serif;
+    background: #0f0f1a; color: #e8e8f0; min-height: 100vh;
+    display: flex; align-items: center; justify-content: center;
+    margin: 0; padding: 20px;
+  }
+  .app {
+    width: 100%; max-width: 640px; background: #1a1a2e;
+    border-radius: 16px; padding: 28px;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+  }
+  h1 { font-size: 22px; margin: 0 0 6px; text-align: center; }
+  .subtitle { text-align: center; color: #8a8aa5; font-size: 13px; margin-bottom: 22px; }
+  label { display: block; font-size: 13px; color: #a0a0c0; margin-bottom: 6px; }
+  .input-row { display: flex; gap: 8px; margin-bottom: 12px; }
+  input[type="url"] {
+    flex: 1; padding: 12px 14px; border-radius: 10px;
+    border: 1px solid #2e2e4a; background: #0f0f1a; color: #e8e8f0;
+    font-size: 14px; outline: none;
+  }
+  input[type="url"]:focus { border-color: #6c5ce7; }
+  select {
+    padding: 12px; border-radius: 10px; border: 1px solid #2e2e4a;
+    background: #0f0f1a; color: #e8e8f0; font-size: 14px; outline: none;
+  }
+  button { cursor: pointer; border: none; border-radius: 10px; font-size: 14px; font-weight: 600; transition: all 0.2s; }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn-load { padding: 12px 18px; background: #6c5ce7; color: white; white-space: nowrap; }
+  .btn-load:hover:not(:disabled) { background: #5a4bd4; }
+  .btn-download { width: 100%; padding: 14px; background: #00b894; color: white; font-size: 15px; margin-top: 14px; }
+  .btn-download:hover:not(:disabled) { background: #00a383; }
+  .preview-box { margin-top: 18px; border-radius: 12px; overflow: hidden; background: #0f0f1a; display: none; }
+  .preview-box.active { display: block; }
+  .meta { padding: 14px; font-size: 13px; color: #b0b0c8; line-height: 1.6; word-break: break-word; }
+  .meta img { max-width: 100%; border-radius: 8px; margin-top: 10px; }
+  .status { margin-top: 14px; font-size: 13px; text-align: center; min-height: 18px; color: #8a8aa5; }
+  .status.error { color: #ff6b6b; }
+  .status.success { color: #00b894; }
+</style>
+</head>
+<body>
+<div class="app">
+  <h1>🎬 Скачивание видео</h1>
+  <p class="subtitle">YouTube, VK, TikTok, Rutube, Instagram и 1800+ сайтов</p>
+
+  <label for="urlInput">Ссылка на видео</label>
+  <div class="input-row">
+    <input type="url" id="urlInput" placeholder="https://youtube.com/watch?v=...">
+    <button class="btn-load" id="loadBtn">Проверить</button>
+  </div>
+
+  <label for="qualitySelect">Качество</label>
+  <select id="qualitySelect" style="width:100%;margin-bottom:8px;">
+    <option value="1080">Видео 1080p (MP4)</option>
+    <option value="720">Видео 720p (MP4)</option>
+    <option value="480">Видео 480p (MP4)</option>
+    <option value="audio">Только звук (M4A)</option>
+  </select>
+
+  <div class="preview-box" id="previewBox">
+    <div class="meta" id="meta"></div>
+    <button class="btn-download" id="downloadBtn">⬇ Скачать</button>
+  </div>
+
+  <div class="status" id="status"></div>
+</div>
+
+<script>
+const urlInput = document.getElementById('urlInput');
+const loadBtn = document.getElementById('loadBtn');
+const downloadBtn = document.getElementById('downloadBtn');
+const qualitySelect = document.getElementById('qualitySelect');
+const previewBox = document.getElementById('previewBox');
+const meta = document.getElementById('meta');
+const status = document.getElementById('status');
+
+function setStatus(text, type = '') {
+  status.textContent = text;
+  status.className = 'status ' + type;
+}
+
+loadBtn.addEventListener('click', async () => {
+  const url = urlInput.value.trim();
+  if (!url) { setStatus('Вставьте ссылку', 'error'); return; }
+  setStatus('Получаем информацию...');
+  loadBtn.disabled = true;
+  previewBox.classList.remove('active');
+  try {
+    const res = await fetch('/api/info', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error);
+    const dur = data.duration ? `${Math.floor(data.duration / 60)}:${String(data.duration % 60).padStart(2, '0')}` : 'неизвестно';
+    meta.innerHTML = `<strong>${data.title || 'Без названия'}</strong><br>
+      Автор: ${data.uploader || 'неизвестен'}<br>
+      Длительность: ${dur}
+      ${data.thumbnail ? `<br><img src="${data.thumbnail}" alt="preview">` : ''}`;
+    previewBox.classList.add('active');
+    setStatus('Готово к скачиванию', 'success');
+  } catch (err) {
+    setStatus(err.message, 'error');
+  } finally {
+    loadBtn.disabled = false;
+  }
+});
+
+downloadBtn.addEventListener('click', async () => {
+  const url = urlInput.value.trim();
+  if (!url) { setStatus('Вставьте ссылку', 'error'); return; }
+  downloadBtn.disabled = true;
+  setStatus('Скачиваем на сервере... Может занять несколько минут.');
+  try {
+    const res = await fetch('/api/download', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url, quality: qualitySelect.value })
+    });
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.error);
+    }
+    const blob = await res.blob();
+    const disposition = res.headers.get('content-disposition') || '';
+    const match = disposition.match(/filename\*?=(?:UTF-8'')?["']?([^"';]+)/i);
+    const filename = match ? decodeURIComponent(match[1]) : 'video.mp4';
+    const blobUrl = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = blobUrl;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
+    setStatus('✅ Готово: ' + filename, 'success');
+  } catch (err) {
+    setStatus(err.message, 'error');
+  } finally {
+    downloadBtn.disabled = false;
+  }
+});
+
+urlInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') loadBtn.click();
+});
+</script>
+</body>
+</html>
